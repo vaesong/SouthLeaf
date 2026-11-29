@@ -147,7 +147,8 @@ Page({
       earliestDay: dayOffset(0),
       latestDay: dayOffset(30),
     });
-    require("../../user/track.js").enter(this).then(() => this.load()).catch(() => {});
+    require("../../user/track.js").enter(this);
+    this.load();
   },
   onHide() {
     this._hidden = true;
@@ -158,7 +159,7 @@ Page({
     this._generation++;
   },
   onShow() {
-    require("../../user/track.js").enter(this).catch(() => {});
+    require("../../user/track.js").enter(this);
     if (this._hidden) {
       this._hidden = false;
       this.load();
@@ -321,8 +322,22 @@ Page({
     return this.guardSubmit();
   },
   async guardSubmit() {
-    if (!this.data.selectedSlotId || this.data.submitting || this.data.sheetOpen || this._savingProfile)
+    if (
+      !this.data.selectedSlotId ||
+      this.data.submitting ||
+      this.data.sheetOpen ||
+      this._savingProfile
+    )
       return;
+    const app = getApp();
+    if (typeof app.ensureUser === "function") {
+      try {
+        await app.ensureUser();
+      } catch (error) {
+        wx.showToast({ title: "这次没有发出", icon: "none" });
+        return;
+      }
+    }
     let profile;
     try {
       profile = (await userApi.profile()).data;
@@ -349,9 +364,11 @@ Page({
     const detail = (event && event.detail) || {};
     const patch = {};
     if (detail.avatarPath) patch.avatarPath = detail.avatarPath;
-    if (this.data.askName) patch.displayName = (detail.displayName || "").trim();
+    if (this.data.askName)
+      patch.displayName = (detail.displayName || "").trim();
     if (this.data.askName && !patch.displayName) return;
-    if (this.data.askAvatar && !patch.avatarPath && !this.data.sheetHasAvatar) return;
+    if (this.data.askAvatar && !patch.avatarPath && !this.data.sheetHasAvatar)
+      return;
     this._savingProfile = true;
     try {
       const profile = await userApi.saveProfile(patch);

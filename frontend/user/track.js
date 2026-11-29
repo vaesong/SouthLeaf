@@ -2,25 +2,33 @@ const user = require("../api/user.js");
 
 const enter = (page) => {
   const app = getApp();
-  const ready = typeof app.ensureUser === "function" ? app.ensureUser() : user.ensure();
-  return ready
+  const options = page.options || {};
+  if (options.sls) app.globalData.arrivalShareId = String(options.sls);
+  const inflight =
+    typeof app.sessionReady === "function"
+      ? app.sessionReady()
+      : Promise.resolve();
+  return inflight
     .then(() => {
-      const options = page.options || {};
-      if (options.sls) app.globalData.arrivalShareId = String(options.sls);
-      if (page.route === "pages/gate/gate") return null;
+      if (typeof user.token !== "function" || !user.token()) return null;
       return user.recordVisit(page.route, options).catch(() => null);
     })
-    .catch((error) => {
-      if (page.route !== "pages/gate/gate") wx.reLaunch({ url: "/pages/gate/gate" });
-      throw error;
-    });
+    .catch(() => null);
 };
 
 const share = (page, message, contentId) => {
   const base = Object.assign({}, message);
-  const parent = getApp().globalData.arrivalShareId || "";
-  return user
-    .createShare(page.route, contentId || "", parent)
+  const app = getApp();
+  const attempt =
+    typeof app.ensureUser === "function" ? app.ensureUser() : user.ensure();
+  return attempt
+    .then(() =>
+      user.createShare(
+        page.route,
+        contentId || "",
+        app.globalData.arrivalShareId || "",
+      ),
+    )
     .then((id) => {
       const path = base.path || "";
       const join = path.indexOf("?") >= 0 ? "&" : "?";

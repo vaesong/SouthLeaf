@@ -65,7 +65,8 @@ Page({
     this.update({
       id: typeof id === "string" && id.trim().length <= 128 ? id.trim() : "",
     });
-    require("../../user/track.js").enter(this).then(() => this.loadPackage()).catch(() => {});
+    require("../../user/track.js").enter(this);
+    this.loadPackage();
   },
   async loadPackage() {
     if (!this.data.id) {
@@ -106,7 +107,7 @@ Page({
     });
   },
   onShow() {
-    require("../../user/track.js").enter(this).catch(() => {});
+    require("../../user/track.js").enter(this);
     if (this._hidden) {
       this._hidden = false;
       this.loadPackage();

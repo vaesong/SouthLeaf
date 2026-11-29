@@ -8,8 +8,7 @@
     "pages/about/about",
     "pages/booking/booking",
     "pages/booking/requestdetail",
-    "pages/mine/mine",
-    "pages/gate/gate"
+    "pages/mine/mine"
   ],
   "window": {
     "navigationBarTextStyle": "black",

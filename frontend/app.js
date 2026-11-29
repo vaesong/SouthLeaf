@@ -2,7 +2,11 @@ const userApi = require("./api/user.js");
 
 App({
   runtime: require("./config/runtime.js"),
-  globalData: { selectedBusinessId: "", serviceBusinessId: "", arrivalShareId: "" },
+  globalData: {
+    selectedBusinessId: "",
+    serviceBusinessId: "",
+    arrivalShareId: "",
+  },
   ensureUser() {
     if (!this._userFlight) {
       this._userFlight = userApi.ensure().finally(() => {
@@ -11,10 +15,11 @@ App({
     }
     return this._userFlight;
   },
+  sessionReady() {
+    return this._userFlight || Promise.resolve();
+  },
   onLaunch() {
-    this.ensureUser().catch(() => {
-      wx.reLaunch({ url: "/pages/gate/gate" });
-    });
+    this.ensureUser().catch(() => {});
     wx.loadFontFace({
       global: true,
       family: "Libre Bodoni",
@@ -22,5 +27,8 @@ App({
       scopes: ["webview", "native"],
       fail() {},
     });
+  },
+  onShow() {
+    this.ensureUser().catch(() => {});
   },
 });

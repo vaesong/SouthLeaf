@@ -72,10 +72,11 @@ Page({
     this.update({
       selectedBusinessId: options?.businessId || "",
     });
-    require("../../user/track.js").enter(this).then(() => this.loadWorks()).catch(() => {});
+    require("../../user/track.js").enter(this);
+    this.loadWorks();
   },
   onShow() {
-    require("../../user/track.js").enter(this).catch(() => {});
+    require("../../user/track.js").enter(this);
     if (typeof this.getTabBar === "function" && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 });
     }

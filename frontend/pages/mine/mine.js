@@ -56,7 +56,8 @@ Page({
     this._generation = 0;
     this._hidden = false;
     this._unloaded = false;
-    require("../../user/track.js").enter(this).then(() => this.load()).catch(() => {});
+    this.load();
+    require("../../user/track.js").enter(this);
   },
   onHide() {
     this._hidden = true;
@@ -68,7 +69,6 @@ Page({
     this._generation++;
   },
   onShow() {
-    require("../../user/track.js").enter(this).catch(() => {});
     if (typeof this.getTabBar === "function" && this.getTabBar()) {
       this.getTabBar().setData({ selected: 4 });
     }
@@ -76,6 +76,7 @@ Page({
       this._hidden = false;
       this.load();
     }
+    require("../../user/track.js").enter(this);
   },
   async onPullDownRefresh() {
     try {
@@ -96,8 +97,28 @@ Page({
     const version = ++this._generation;
     if (!showing(this.data.status))
       this.update({ status: "loading", errorMessage: "" });
+    const signingIn =
+      typeof getApp().ensureUser === "function" ? getApp().ensureUser() : null;
     const copy = await this.publishedCopy();
     if (version !== this._generation) return;
+    if (signingIn) {
+      this.update({ copy });
+      try {
+        await signingIn;
+      } catch (error) {
+        if (version !== this._generation) return;
+        this.update({
+          profile: null,
+          requests: [],
+          copy,
+          status: "pending",
+          sheetOpen: false,
+          errorMessage: "",
+        });
+        return;
+      }
+      if (version !== this._generation) return;
+    }
     let profile;
     try {
       profile = (await userApi.profile()).data;
@@ -166,9 +187,11 @@ Page({
     const detail = (event && event.detail) || {};
     const patch = {};
     if (detail.avatarPath) patch.avatarPath = detail.avatarPath;
-    if (this.data.askName) patch.displayName = (detail.displayName || "").trim();
+    if (this.data.askName)
+      patch.displayName = (detail.displayName || "").trim();
     if (this.data.askName && !patch.displayName) return;
-    if (this.data.askAvatar && !patch.avatarPath && !this.data.hasAvatar) return;
+    if (this.data.askAvatar && !patch.avatarPath && !this.data.hasAvatar)
+      return;
     try {
       const profile = await userApi.saveProfile(patch);
       const gap = gaps(profile);

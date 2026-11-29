@@ -65,7 +65,8 @@ Page({
     this._generation = 0;
     this._unloaded = false;
     this._hidden = false;
-    require("../../user/track.js").enter(this).then(() => this.loadBrand()).catch(() => {});
+    require("../../user/track.js").enter(this);
+    this.loadBrand();
   },
   async loadBrand() {
     const version = ++this._generation;
@@ -177,7 +178,7 @@ Page({
     });
   },
   onShow() {
-    require("../../user/track.js").enter(this).catch(() => {});
+    require("../../user/track.js").enter(this);
     if (typeof this.getTabBar === "function" && this.getTabBar()) {
       this.getTabBar().setData({ selected: 3 });
     }

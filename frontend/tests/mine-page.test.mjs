@@ -250,8 +250,13 @@ test("只缺一项时卡片只问那一项，保存后关上", async () => {
   await host.load();
   assert.equal(host.data.askName, false);
   assert.equal(host.data.askAvatar, true);
-  await host.onProfileSave({ detail: { displayName: "", avatarPath: "wxfile://a.jpg" } });
-  assert.equal(JSON.stringify(saved), JSON.stringify([{ avatarPath: "wxfile://a.jpg" }]));
+  await host.onProfileSave({
+    detail: { displayName: "", avatarPath: "wxfile://a.jpg" },
+  });
+  assert.equal(
+    JSON.stringify(saved),
+    JSON.stringify([{ avatarPath: "wxfile://a.jpg" }]),
+  );
   assert.equal(host.data.sheetOpen, false);
 });
 
@@ -275,6 +280,36 @@ test("我的页面不得自己写支付文案", () => {
       "utf8",
     );
     assert.doesNotMatch(text, /支付|付款|押金|已付|paid|payment/i);
+  }
+});
+
+test("静默登录失败时我的不展示登录错误，也不把预约说成未开放", async () => {
+  let reads = 0;
+  app.ensureUser = async () => {
+    throw new Error("登录没有完成");
+  };
+  try {
+    const host = page("mine/mine", {
+      profile: async () => {
+        reads += 1;
+        return { data: person() };
+      },
+      reservations: async () => ok({ items: [pending] }),
+    });
+    await host.load();
+    assert.equal(reads, 0);
+    assert.equal(host.data.status, "pending");
+    assert.equal(host.data.sheetOpen, false);
+    assert.equal(host.data.identityLabel, "");
+    assert.equal(host.data.cards.length, 0);
+    const markup = fs.readFileSync(
+      new URL("../pages/mine/mine.wxml", import.meta.url),
+      "utf8",
+    );
+    assert.doesNotMatch(markup, /登录没有完成/);
+    assert.match(markup, /status === 'error'/);
+  } finally {
+    delete app.ensureUser;
   }
 });
 

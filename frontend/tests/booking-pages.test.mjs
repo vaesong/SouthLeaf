@@ -347,7 +347,13 @@ test("看档期不读取用户信息，缺资料时提交先出卡片", async ()
   const userApi = {
     profile: async () => {
       reads += 1;
-      return { data: { displayName: "", hasAvatar: false, displayLabel: "微信用户 ABCDEF" } };
+      return {
+        data: {
+          displayName: "",
+          hasAvatar: false,
+          displayLabel: "微信用户 ABCDEF",
+        },
+      };
     },
     saveProfile: async () => {
       throw new Error("还不到保存");
@@ -410,14 +416,65 @@ test("头像和用户名都保存之后才提交申请", async () => {
   assert.equal(calls.length, 0);
   assert.equal(host.data.askName, false);
   assert.equal(host.data.askAvatar, true);
-  await host.onProfileSave({ detail: { avatarPath: "wxfile://a.jpg", displayName: "" } });
-  assert.equal(JSON.stringify(saved), JSON.stringify([{ avatarPath: "wxfile://a.jpg" }]));
+  await host.onProfileSave({
+    detail: { avatarPath: "wxfile://a.jpg", displayName: "" },
+  });
+  assert.equal(
+    JSON.stringify(saved),
+    JSON.stringify([{ avatarPath: "wxfile://a.jpg" }]),
+  );
   assert.equal(calls.length, 1);
   assert.equal(host.data.sheetOpen, false);
   assert.equal(
     navigations[0],
     "/pages/booking/requestdetail?reservationId=" + pending.reservationId,
   );
+});
+
+test("提交时静默登录失败就停在预约页，不读取资料", async () => {
+  const calls = [];
+  const toasts = [];
+  let reads = 0;
+  const previousToast = wx.showToast;
+  wx.showToast = (options) => toasts.push(options.title);
+  app.ensureUser = async () => {
+    throw new Error("登录没有完成");
+  };
+  try {
+    const host = page("booking/booking", {
+      getPackages: async () => packages(),
+      getSlots: async () => slotPage(),
+      createRequest: async () => {
+        calls.push("create");
+        return ok(pending);
+      },
+      userApi: {
+        profile: async () => {
+          reads += 1;
+          return {
+            data: {
+              displayName: "南北",
+              hasAvatar: true,
+              displayLabel: "南北",
+            },
+          };
+        },
+      },
+    });
+    navigations = [];
+    host.onLoad();
+    await new Promise((resolve) => setImmediate(resolve));
+    host.handleSlotTap({ currentTarget: { dataset: { slot: slot.slotId } } });
+    await host.guardSubmit();
+    assert.equal(reads, 0);
+    assert.equal(calls.length, 0);
+    assert.equal(navigations.length, 0);
+    assert.equal(host.data.sheetOpen, false);
+    assert.equal(toasts.at(-1), "这次没有发出");
+  } finally {
+    delete app.ensureUser;
+    wx.showToast = previousToast;
+  }
 });
 
 test("资料读不到时不提交申请", async () => {
@@ -434,7 +491,9 @@ test("资料读不到时不提交申请", async () => {
     },
     userApi: {
       profile: async () => {
-        throw Object.assign(new Error("请重新进入小程序"), { code: "USER_SESSION_REQUIRED" });
+        throw Object.assign(new Error("请重新进入小程序"), {
+          code: "USER_SESSION_REQUIRED",
+        });
       },
     },
   });
