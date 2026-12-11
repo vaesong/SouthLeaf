@@ -1,6 +1,7 @@
 package cn.zhinan.appuser;
 
 import cn.zhinan.appuser.AppUserModels.Counts;
+import cn.zhinan.appuser.AppUserModels.ReservationUser;
 import cn.zhinan.appuser.AppUserModels.ShareParticipant;
 import cn.zhinan.appuser.AppUserModels.Store;
 import cn.zhinan.appuser.AppUserModels.StoredAvatar;
@@ -13,7 +14,9 @@ import cn.zhinan.appuser.AppUserModels.UserPage;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -224,6 +227,11 @@ public final class AppUserService {
   public Counts counts(String userId) {
     require(userId);
     return store.counts(userId);
+  }
+
+  public Map<String, ReservationUser> reservationUsers(Collection<String> reservationIds) {
+    if (reservationIds == null || reservationIds.isEmpty()) return Map.of();
+    return store.reservationUsers(AppUserRules.PROVIDER, appScope, reservationIds);
   }
 
   public int[] purge(Instant cutoff) {

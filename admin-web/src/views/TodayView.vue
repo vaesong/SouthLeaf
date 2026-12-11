@@ -7,6 +7,7 @@ import { AdminOutboxApi } from "../outbox/api";
 import { catalogStoreKey } from "../content/catalogStore";
 import {
   beijingParts,
+  bookingCustomerName,
   formatClock,
   formatDateTime,
   formatRelative,
@@ -61,7 +62,8 @@ onMounted(async () => {
     }
     rows.value = [];
     for (const item of pending.value) {
-      let title = "新的预约请求";
+      const customer = bookingCustomerName(item.customerName, item.customerNote);
+      let title = customer ? `${customer} 的预约` : "新的预约请求";
       let when = "时间待定";
       try {
         const detail = await api.reservation(item.id);

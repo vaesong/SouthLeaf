@@ -152,4 +152,25 @@ describe("WeekBoard", () => {
     expect(wrapper.text()).toContain("18:00–20:00");
     wrapper.unmount();
   });
+
+  it("shows customer nickname and staff note instead of tail number when present", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T01:00:00.000Z"));
+    const namedDesk = desk();
+    namedDesk.data.asks[0] = {
+      ...namedDesk.data.asks[0]!,
+      customerName: "林小满",
+      customerNote: "小苦蒿",
+    } as (typeof namedDesk.data.asks)[number];
+    const fetcher = vi.fn().mockResolvedValueOnce(response(200, namedDesk));
+    vi.stubGlobal("fetch", fetcher as unknown as typeof fetch);
+    const wrapper = mountBoard();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("林小满（小苦蒿）");
+    expect(wrapper.text()).not.toContain("尾号 90ad");
+    await wrapper.get("button.cal-block").trigger("click");
+    expect(wrapper.get(".cal-panel").text()).toContain("林小满（小苦蒿）");
+    wrapper.unmount();
+  });
 });

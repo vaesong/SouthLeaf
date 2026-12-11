@@ -3,12 +3,14 @@ package cn.zhinan.adminruntime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cn.zhinan.adminbooking.application.BookingApplication;
+import cn.zhinan.adminbooking.port.SlotOpeningPorts.PendingAsk;
 import cn.zhinan.adminsecurity.application.AdminSessionService;
 import cn.zhinan.adminsecurity.domain.AdminAccount;
 import cn.zhinan.adminsecurity.domain.AdminPermission;
 import cn.zhinan.adminsecurity.domain.AdminSession;
 import cn.zhinan.adminsecurity.port.AdminSessionStore;
 import cn.zhinan.adminsecurity.port.SessionTokenCodec;
+import cn.zhinan.appuser.AppUserModels.ReservationUser;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -196,6 +198,34 @@ class AdminBookingControllerTest {
     assertThat(missingMatch.getStatusCode().value()).isEqualTo(428);
     assertThat(((AdminBookingController.ErrorEnvelope) missingMatch.getBody()).code())
         .isEqualTo("IF_MATCH_REQUIRED");
+  }
+
+  @Test
+  void askViewFormatsCustomerNicknameAndFirstLineStaffNote() {
+    PendingAsk ask =
+        new PendingAsk(
+            RESERVATION,
+            "00000000-0000-0000-0000-000000000002",
+            CLOCK.instant(),
+            CLOCK.instant().plusSeconds(7200),
+            CLOCK.instant().plusSeconds(86400),
+            1);
+
+    var matched =
+        AdminBookingController.askView(
+            ask, new ReservationUser(RESERVATION, " 林小满 ", "\n 小苦蒿 \n第二行备注"));
+    assertThat(matched.customerName()).isEqualTo("林小满");
+    assertThat(matched.customerNote()).isEqualTo("小苦蒿");
+
+    var longNote =
+        AdminBookingController.askView(
+            ask, new ReservationUser(RESERVATION, "   ", "一二三四五六七八九十一二三四五六七八九十甲乙"));
+    assertThat(longNote.customerName()).isNull();
+    assertThat(longNote.customerNote()).isEqualTo("一二三四五六七八九十一二三四五六七八九十…");
+
+    var unknown = AdminBookingController.askView(ask, null);
+    assertThat(unknown.customerName()).isNull();
+    assertThat(unknown.customerNote()).isNull();
   }
 
   private static MockHttpServletRequest request(String method, String path) {

@@ -1,7 +1,9 @@
 package cn.zhinan.appuser;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Rows the user service reads and writes. Login never creates a booking customer. */
@@ -55,6 +57,8 @@ public final class AppUserModels {
       String localStart,
       String localEnd) {}
 
+  public record ReservationUser(String reservationId, String displayName, String note) {}
+
   public record ShareParticipant(
       String shareId, String userId, String displayName, String fingerprint, Instant occurredAt) {}
 
@@ -86,6 +90,9 @@ public final class AppUserModels {
 
     List<StoredReservation> reservations(
         String provider, String appScope, String fingerprint, Instant now);
+
+    Map<String, ReservationUser> reservationUsers(
+        String provider, String appScope, Collection<String> reservationIds);
 
     Optional<StoredVisit> findVisitByClient(String userId, String clientEventId);
 

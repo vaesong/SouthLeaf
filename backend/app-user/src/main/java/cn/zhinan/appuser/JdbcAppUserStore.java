@@ -1,6 +1,7 @@
 package cn.zhinan.appuser;
 
 import cn.zhinan.appuser.AppUserModels.Counts;
+import cn.zhinan.appuser.AppUserModels.ReservationUser;
 import cn.zhinan.appuser.AppUserModels.ShareParticipant;
 import cn.zhinan.appuser.AppUserModels.Store;
 import cn.zhinan.appuser.AppUserModels.StoredAvatar;
@@ -17,7 +18,13 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -178,6 +185,45 @@ public final class JdbcAppUserStore implements Store {
                 provider,
                 appScope,
                 fingerprint));
+  }
+
+  @Override
+  public Map<String, ReservationUser> reservationUsers(
+      String provider, String appScope, Collection<String> reservationIds) {
+    if (reservationIds == null || reservationIds.isEmpty()) return Map.of();
+    List<String> ids =
+        new ArrayList<>(
+            new LinkedHashSet<>(
+                reservationIds.stream().filter(id -> id != null && !id.isBlank()).toList()));
+    if (ids.isEmpty()) return Map.of();
+    String placeholders = String.join(", ", Collections.nCopies(ids.size(), "?"));
+    Object[] args = new Object[ids.size() + 2];
+    args[0] = provider;
+    args[1] = appScope;
+    for (int index = 0; index < ids.size(); index++) {
+      args[index + 2] = ids.get(index);
+    }
+    return read(
+        () -> {
+          Map<String, ReservationUser> labels = new LinkedHashMap<>();
+          jdbc.query(
+              "SELECT r.id AS reservation_id, u.display_name, u.note FROM booking_reservation r"
+                  + " JOIN booking_external_identity i ON i.customer_id = r.customer_id AND"
+                  + " i.provider = ? AND i.app_scope = ? JOIN app_user u ON u.provider ="
+                  + " i.provider AND u.app_scope = i.app_scope AND u.subject_fingerprint ="
+                  + " i.subject_fingerprint WHERE r.id IN ("
+                  + placeholders
+                  + ")",
+              rows -> {
+                String reservationId = rows.getString("reservation_id");
+                labels.putIfAbsent(
+                    reservationId,
+                    new ReservationUser(
+                        reservationId, rows.getString("display_name"), rows.getString("note")));
+              },
+              args);
+          return labels;
+        });
   }
 
   @Override

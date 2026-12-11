@@ -23,6 +23,8 @@ import cn.zhinan.adminsecurity.application.AdminSessionService;
 import cn.zhinan.adminsecurity.domain.AdminAuthenticationException;
 import cn.zhinan.adminsecurity.domain.AdminPermission;
 import cn.zhinan.adminsecurity.domain.AdminPrincipal;
+import cn.zhinan.appuser.AppUserModels.ReservationUser;
+import cn.zhinan.appuser.AppUserService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -30,12 +32,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.http.CacheControl;
@@ -73,16 +77,28 @@ class AdminBookingController {
   private final OperatingRuleService operatingRules;
   private final SlotOpeningService slotOpening;
   private final AdminSessionService sessions;
+  private final AppUserService users;
 
   AdminBookingController(
       BookingApplication booking,
       OperatingRuleService operatingRules,
       SlotOpeningService slotOpening,
       AdminSessionService sessions) {
+    this(booking, operatingRules, slotOpening, sessions, null);
+  }
+
+  @Autowired
+  AdminBookingController(
+      BookingApplication booking,
+      OperatingRuleService operatingRules,
+      SlotOpeningService slotOpening,
+      AdminSessionService sessions,
+      AppUserService users) {
     this.booking = booking;
     this.operatingRules = operatingRules;
     this.slotOpening = slotOpening;
     this.sessions = sessions;
+    this.users = users;
   }
 
   @GetMapping("/reservations/pending")
@@ -90,12 +106,17 @@ class AdminBookingController {
     return handle(
         request,
         AdminPermission.RESERVATION_READ,
-        (principal, requestId) ->
-            ok(
-                requestId,
-                booking.pendingReservations(MAX_PAGE_SIZE).stream()
-                    .map(AdminBookingController::reservationSummary)
-                    .toList()));
+        (principal, requestId) -> {
+          List<Reservation> pending = booking.pendingReservations(MAX_PAGE_SIZE);
+          Map<String, ReservationUser> labels =
+              reservationUsers(
+                  principal, pending.stream().map(Reservation::reservationId).toList());
+          return ok(
+              requestId,
+              pending.stream()
+                  .map(item -> reservationSummary(item, labels.get(item.reservationId())))
+                  .toList());
+        });
   }
 
   @GetMapping("/reservations/{reservationId}")
@@ -105,9 +126,11 @@ class AdminBookingController {
         AdminPermission.RESERVATION_READ,
         (principal, requestId) -> {
           ReservationView view = booking.reservationView(reservationId);
+          String id = view.reservation().reservationId();
+          ReservationUser label = reservationUsers(principal, List.of(id)).get(id);
           return okBuilder(requestId)
               .eTag(reservationEtag(view.reservation().version()))
-              .body(new Envelope<>("OK", requestId, reservationView(view)));
+              .body(new Envelope<>("OK", requestId, reservationView(view, label)));
         });
   }
 
@@ -143,10 +166,11 @@ class AdminBookingController {
               slotOpening.board(from, to, MAX_PAGE_SIZE).stream()
                   .map(AdminBookingController::boardSlot)
                   .toList();
+          List<PendingAsk> pending = slotOpening.pendingAsks(MAX_PAGE_SIZE);
+          Map<String, ReservationUser> labels =
+              reservationUsers(principal, pending.stream().map(PendingAsk::reservationId).toList());
           List<AskView> asks =
-              slotOpening.pendingAsks(MAX_PAGE_SIZE).stream()
-                  .map(AdminBookingController::askView)
-                  .toList();
+              pending.stream().map(ask -> askView(ask, labels.get(ask.reservationId()))).toList();
           return ok(requestId, new DeskView(slots, asks));
         });
   }
@@ -702,14 +726,44 @@ class AdminBookingController {
         value.revision());
   }
 
-  private static AskView askView(PendingAsk ask) {
+  private Map<String, ReservationUser> reservationUsers(
+      AdminPrincipal principal, Collection<String> reservationIds) {
+    if (users == null
+        || reservationIds.isEmpty()
+        || !principal.permissions().contains(AdminPermission.USER_READ)) {
+      return Map.of();
+    }
+    return users.reservationUsers(reservationIds);
+  }
+
+  private static String cleanName(ReservationUser user) {
+    if (user == null || user.displayName() == null) return null;
+    String trimmed = user.displayName().trim();
+    return trimmed.isEmpty() ? null : trimmed;
+  }
+
+  private static String shortNote(ReservationUser user) {
+    if (user == null || user.note() == null) return null;
+    for (String line : user.note().split("\\R")) {
+      String trimmed = line.trim();
+      if (trimmed.isEmpty()) continue;
+      if (trimmed.codePointCount(0, trimmed.length()) <= 20) return trimmed;
+      int end = trimmed.offsetByCodePoints(0, 20);
+      return trimmed.substring(0, end) + "…";
+    }
+    return null;
+  }
+
+  static AskView askView(PendingAsk ask, ReservationUser user) {
     return new AskView(
         ask.reservationId(),
         ask.slotId(),
         ask.startAt() == null ? null : ask.startAt().toString(),
         ask.endAt() == null ? null : ask.endAt().toString(),
         ask.expiresAt().toString(),
-        ask.version());
+        ask.version(),
+        cleanName(user),
+        shortNote(user));
   }
 
   private static SlotOpenView openedView(OpenedSlot opened) {
@@ -765,7 +819,7 @@ class AdminBookingController {
     return "\"r" + version + "\"";
   }
 
-  private static ReservationSummary reservationSummary(Reservation reservation) {
+  static ReservationSummary reservationSummary(Reservation reservation, ReservationUser user) {
     return new ReservationSummary(
         reservation.reservationId(),
         reservation.status().name(),
@@ -773,12 +827,14 @@ class AdminBookingController {
         reservation.expiresAt().toString(),
         reservation.createdAt().toString(),
         reservation.version(),
-        reservation.slotId());
+        reservation.slotId(),
+        cleanName(user),
+        shortNote(user));
   }
 
-  private static ReservationDetail reservationView(ReservationView view) {
+  private static ReservationDetail reservationView(ReservationView view, ReservationUser user) {
     return new ReservationDetail(
-        reservationSummary(view.reservation()),
+        reservationSummary(view.reservation(), user),
         view.orderId(),
         view.assignments().stream().map(AdminBookingController::assignmentView).toList());
   }
@@ -905,7 +961,9 @@ class AdminBookingController {
       String expiresAt,
       String createdAt,
       int version,
-      String slotId) {}
+      String slotId,
+      String customerName,
+      String customerNote) {}
 
   record ReservationDetail(
       ReservationSummary reservation, String orderId, List<AssignmentView> assignments) {}
@@ -923,7 +981,14 @@ class AdminBookingController {
       String id, String startAt, String endAt, String availability, int revision) {}
 
   record AskView(
-      String id, String slotId, String startAt, String endAt, String expiresAt, int version) {}
+      String id,
+      String slotId,
+      String startAt,
+      String endAt,
+      String expiresAt,
+      int version,
+      String customerName,
+      String customerNote) {}
 
   record SlotOpenView(String id, String startAt, String endAt, int revision, boolean replayed) {}
 

@@ -10,7 +10,7 @@ import {
   type SlotAsk,
 } from "../bookings/slotsApi";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import { beijingParts, formatClock, formatRelative, tailNumber } from "../content/format";
+import { beijingParts, bookingCustomerLabel, formatClock, formatRelative } from "../content/format";
 
 withDefaults(defineProps<{ showRulesLink?: boolean }>(), { showRulesLink: false });
 
@@ -236,8 +236,12 @@ const weekRange = computed(() => {
 
 const onThisWeek = computed(() => cursor.value.getTime() === startOfWeek(new Date()).getTime());
 
+function askLabel(ask: SlotAsk) {
+  return bookingCustomerLabel(ask.customerName, ask.customerNote, ask.id);
+}
+
 function blockText(block: CalBlock) {
-  if (block.asks.length === 1) return tailNumber(block.asks[0].id);
+  if (block.asks.length === 1) return askLabel(block.asks[0]);
   if (block.asks.length > 1) return `${block.asks.length} 单申请`;
   if (block.kind === "occupied") return "已约";
   return "空档";
@@ -399,7 +403,7 @@ function confirmAsk(ask: SlotAsk, slot: BoardSlot) {
   if (!canConfirm.value || busy.value) return;
   review.value = {
     title: "确认预约",
-    message: `按客人要的时间确认。确认后会占住这个时段：${tailNumber(ask.id)}，${whenLabel(slot.startAt, slot.endAt)}。本阶段不收款。`,
+    message: `按客人要的时间确认。确认后会占住这个时段：${askLabel(ask)}，${whenLabel(slot.startAt, slot.endAt)}。本阶段不收款。`,
     confirmText: "确认",
     danger: false,
     run: () =>
@@ -413,7 +417,7 @@ function rejectAsk(ask: SlotAsk) {
   if (!canReject.value || busy.value) return;
   review.value = {
     title: "拒绝申请",
-    message: `拒绝后不会占住档期。${tailNumber(ask.id)}。`,
+    message: `拒绝后不会占住档期。${askLabel(ask)}。`,
     confirmText: "拒绝申请",
     danger: true,
     run: () =>
@@ -438,8 +442,8 @@ async function writeAsk(action: "confirm" | "reject", ask: SlotAsk, run: () => P
     clearKey(`${action}:${ask.id}`);
     notice.value =
       action === "confirm"
-        ? `已确认 ${tailNumber(ask.id)}，占住 ${selection.value ? whenLabel(selection.value.startAt, selection.value.endAt) : "这个时段"}。`
-        : `已拒绝 ${tailNumber(ask.id)}。`;
+        ? `已确认 ${askLabel(ask)}，占住 ${selection.value ? whenLabel(selection.value.startAt, selection.value.endAt) : "这个时段"}。`
+        : `已拒绝 ${askLabel(ask)}。`;
     selectedKey.value = "";
     await load();
   } catch (error) {
@@ -511,12 +515,12 @@ onMounted(() => void load());
     <div v-if="outside.length" class="card card-pad" style="margin-bottom: 12px">
       <p v-for="ask in outside" :key="askIdentity(ask)">
         <template v-if="ask.startAt && ask.endAt">
-          {{ tailNumber(ask.id) }} 要 {{ whenLabel(ask.startAt, ask.endAt) }}，不在这一周。
+          {{ askLabel(ask) }} 要 {{ whenLabel(ask.startAt, ask.endAt) }}，不在这一周。
           <button class="btn btn-secondary btn-sm" type="button" @click="showAsk(ask)">
             打开那一周
           </button>
         </template>
-        <template v-else>{{ tailNumber(ask.id) }} 还没有选具体时段。</template>
+        <template v-else>{{ askLabel(ask) }} 还没有选具体时段。</template>
       </p>
     </div>
     <div class="cal-legend">
@@ -576,7 +580,7 @@ onMounted(() => void load());
       </p>
       <p>{{ whenLabel(selection.startAt, selection.endAt) }}</p>
       <div v-for="ask in selection.asks" :key="askIdentity(ask)" class="cal-ask">
-        <p>{{ tailNumber(ask.id) }} · 保留到 {{ formatRelative(ask.expiresAt) }}</p>
+        <p>{{ askLabel(ask) }} · 保留到 {{ formatRelative(ask.expiresAt) }}</p>
         <div class="actions">
           <button
             v-if="canConfirm && selection.slot && selection.kind !== 'occupied'"

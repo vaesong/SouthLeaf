@@ -13,6 +13,8 @@ export interface ReservationSummary {
   createdAt: string;
   version: number;
   slotId: string | null;
+  customerName?: string | null;
+  customerNote?: string | null;
 }
 
 export interface Assignment {
@@ -431,7 +433,13 @@ function validReservation(value: unknown): value is ReservationSummary {
     typeof item.expiresAt === "string" &&
     typeof item.createdAt === "string" &&
     Number.isInteger(item.version) &&
-    (item.slotId === null || (typeof item.slotId === "string" && UUID.test(item.slotId)))
+    (item.slotId === null || (typeof item.slotId === "string" && UUID.test(item.slotId))) &&
+    (item.customerName === undefined ||
+      item.customerName === null ||
+      typeof item.customerName === "string") &&
+    (item.customerNote === undefined ||
+      item.customerNote === null ||
+      typeof item.customerNote === "string")
   );
 }
 

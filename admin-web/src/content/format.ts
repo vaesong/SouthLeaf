@@ -186,6 +186,28 @@ export function tailNumber(value: string): string {
   return tail ? `尾号 ${tail}` : "编号待定";
 }
 
+export function bookingCustomerName(
+  customerName?: string | null,
+  customerNote?: string | null,
+): string {
+  const name = customerName?.trim() ?? "";
+  const note = customerNote?.trim() ?? "";
+  if (name && note) return `${name}（${note}）`;
+  if (name) return name;
+  if (note) return note;
+  return "";
+}
+
+export function bookingCustomerLabel(
+  customerName?: string | null,
+  customerNote?: string | null,
+  fallbackId?: string,
+): string {
+  const label = bookingCustomerName(customerName, customerNote);
+  if (label) return label;
+  return fallbackId ? tailNumber(fallbackId) : "编号待定";
+}
+
 export function formatMoney(value: string): string {
   const normalized = value.replace(/,/g, "").trim();
   if (!/^\d+(\.\d+)?$/.test(normalized)) return value.trim();

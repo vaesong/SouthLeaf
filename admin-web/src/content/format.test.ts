@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  bookingCustomerLabel,
+  bookingCustomerName,
   businessNameLabel,
   countLabel,
   formatDate,
@@ -62,6 +64,19 @@ describe("beijing display formatting", () => {
     expect(countLabel(6, 1024)).toBe("");
     expect(countLabel(900, 1024)).toBe("900/1024");
     expect(tailNumber("3c9a6900-0000-4000-8000-0000000000aa")).toBe("尾号 00aa");
+    expect(bookingCustomerLabel("林小满", "小苦蒿", "3c9a6900-0000-4000-8000-0000000000aa")).toBe(
+      "林小满（小苦蒿）",
+    );
+    expect(bookingCustomerLabel("林小满", null, "3c9a6900-0000-4000-8000-0000000000aa")).toBe(
+      "林小满",
+    );
+    expect(bookingCustomerLabel(null, "小苦蒿", "3c9a6900-0000-4000-8000-0000000000aa")).toBe(
+      "小苦蒿",
+    );
+    expect(bookingCustomerLabel(null, null, "3c9a6900-0000-4000-8000-0000000000aa")).toBe(
+      "尾号 00aa",
+    );
+    expect(bookingCustomerName(null, " ")).toBe("");
   });
 
   it("maps publish blocks to Chinese and hides unknown codes", () => {

@@ -15,6 +15,8 @@ export interface SlotAsk {
   endAt: string | null;
   expiresAt: string;
   version: number;
+  customerName?: string | null;
+  customerNote?: string | null;
 }
 
 export interface WeekDesk {
@@ -259,7 +261,13 @@ function validAsk(value: unknown): value is SlotAsk {
     typeof item.expiresAt === "string" &&
     typeof version === "number" &&
     Number.isInteger(version) &&
-    version >= 0
+    version >= 0 &&
+    (item.customerName === undefined ||
+      item.customerName === null ||
+      typeof item.customerName === "string") &&
+    (item.customerNote === undefined ||
+      item.customerNote === null ||
+      typeof item.customerNote === "string")
   );
 }
 

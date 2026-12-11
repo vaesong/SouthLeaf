@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cn.zhinan.appuser.AppUserModels.Counts;
+import cn.zhinan.appuser.AppUserModels.ReservationUser;
 import cn.zhinan.appuser.AppUserModels.ShareParticipant;
 import cn.zhinan.appuser.AppUserModels.Store;
 import cn.zhinan.appuser.AppUserModels.StoredAvatar;
@@ -20,7 +21,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.imageio.ImageIO;
@@ -215,6 +219,20 @@ class AppUserServiceTest {
         .hasSize(64);
   }
 
+  @Test
+  void reservationUsersResolvesNicknameAndStaffNoteForKnownReservations() {
+    MemoryStore store = new MemoryStore();
+    AppUserService service = new AppUserService(store, SCOPE);
+    StoredUser user = service.login("openid-a", NOW);
+    service.edit(user.id(), 1, "林小满", "老客户\n下周联系", "staff-1", NOW.plusSeconds(10));
+
+    assertThat(service.reservationUsers(List.of())).isEmpty();
+    Map<String, ReservationUser> labels = service.reservationUsers(List.of("res-1", "res-unknown"));
+    assertThat(labels).containsOnlyKeys("res-1");
+    assertThat(labels.get("res-1").displayName()).isEqualTo("林小满");
+    assertThat(labels.get("res-1").note()).isEqualTo("老客户\n下周联系");
+  }
+
   private static byte[] png(int width, int height) throws Exception {
     BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
     ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -326,6 +344,19 @@ class AppUserServiceTest {
       return List.of(
           new StoredReservation(
               "res-1", "CONFIRMED", NOW.plusSeconds(3600), "2026-11-22", "10:00", "11:00"));
+    }
+
+    @Override
+    public Map<String, ReservationUser> reservationUsers(
+        String provider, String appScope, Collection<String> reservationIds) {
+      Map<String, ReservationUser> result = new LinkedHashMap<>();
+      String expected = AppUserRules.fingerprint(provider, appScope, "openid-a");
+      for (StoredUser user : users.values()) {
+        if (user.fingerprint().equals(expected) && reservationIds.contains("res-1")) {
+          result.put("res-1", new ReservationUser("res-1", user.displayName(), user.note()));
+        }
+      }
+      return result;
     }
 
     @Override

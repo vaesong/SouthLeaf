@@ -15,6 +15,7 @@ import {
 import WeekBoard from "../components/WeekBoard.vue";
 import {
   beijingParts,
+  bookingCustomerName,
   formatClock,
   formatDateTime,
   formatRelative,
@@ -163,9 +164,11 @@ async function confirmAndCreateOrder() {
   const slot = confirmSlots.value.find((candidate) => candidate.id === confirmSlot.value);
   if (!slot) return;
   const reservation = detail.value.reservation;
+  const customer = bookingCustomerName(reservation.customerName, reservation.customerNote);
   const reviewed = [
     "请核对后确认。确认后会占住这个拍摄时段。",
     "",
+    ...(customer ? [`客人 ${customer}`] : []),
     `预约编号 ${tailNumber(reservation.id)}`,
     `拍摄时间 ${formatDateTime(slot.startAt)}`,
     "本阶段不收款。",
@@ -177,9 +180,11 @@ async function confirmAndCreateOrder() {
 async function rejectReservation() {
   if (!detail.value || !canReject.value) return;
   const reservation = detail.value.reservation;
+  const customer = bookingCustomerName(reservation.customerName, reservation.customerNote);
   const reviewed = [
     "请核对后拒绝。婉拒后不会占住档期。",
     "",
+    ...(customer ? [`客人 ${customer}`] : []),
     `预约编号 ${tailNumber(reservation.id)}`,
   ].join("\n");
   if (!window.confirm(reviewed)) return;
@@ -322,6 +327,14 @@ async function copyReservationId(id: string) {
 
 const detailIsPending = computed(() => detail.value?.reservation.status === "PENDING_CONFIRMATION");
 const detailIsConfirmed = computed(() => detail.value?.reservation.status === "CONFIRMED");
+const detailCustomer = computed(() =>
+  detail.value
+    ? bookingCustomerName(
+        detail.value.reservation.customerName,
+        detail.value.reservation.customerNote,
+      )
+    : "",
+);
 
 function slotTime(slotId: string | null) {
   if (!slotId) return "时间待定";
@@ -380,6 +393,10 @@ onMounted(() => {
         </div>
         <div class="card-pad">
           <dl>
+            <div v-if="detailCustomer">
+              <dt>客人</dt>
+              <dd>{{ detailCustomer }}</dd>
+            </div>
             <div>
               <dt>预约编号</dt>
               <dd>
